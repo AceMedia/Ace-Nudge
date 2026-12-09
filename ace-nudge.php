@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Ace NUDGE
  * Description: Notifications, Updates, Digests, Gated Email. Opt-in browser notifications and an email newsletter: follow a story, product, category or game, or the whole site, with consent evidence and an admin overview.
- * Version: 0.7.4
+ * Version: 0.8.0
  * Author: Shane Rounce
  * Author URI: https://acemedia.ninja
  * Plugin URI: https://github.com/AceMedia/Ace-Nudge
@@ -40,7 +40,7 @@
 
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-define( 'ACE_NUDGE_VERSION', '0.7.4' );
+define( 'ACE_NUDGE_VERSION', '0.8.0' );
 define( 'ACE_NUDGE_DIR', __DIR__ );
 define( 'ACE_NUDGE_URL', plugin_dir_url( __FILE__ ) );
 
@@ -77,6 +77,11 @@ if ( 'off' !== ace_nudge_mode() ) {
 	Ace_Nudge_Front::boot();
 	Ace_Nudge_Rest::boot();
 	Ace_Nudge_Dispatch::boot();
-	Ace_Nudge_Feed::boot();
+	// The feed is the browser's notification list, so a newsletter-only site has none.
+	add_action( 'after_setup_theme', function () {
+		if ( Ace_Nudge_Settings::channel( 'push' ) ) {
+			Ace_Nudge_Feed::boot();
+		}
+	} );
 	add_action( 'plugins_loaded', array( 'Ace_Nudge_Woo', 'boot' ) );
 }

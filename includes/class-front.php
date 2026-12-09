@@ -12,7 +12,7 @@ class Ace_Nudge_Front {
 		add_action( 'wp_enqueue_scripts', array( __CLASS__, 'assets' ) );
 		// iPhones and iPads only allow notifications for a site added to the Home Screen.
 		add_action( 'wp_head', function () {
-			$manifest = (string) apply_filters( 'ace_nudge_manifest_url', '' );
+			$manifest = Ace_Nudge_Settings::channel( 'push' ) ? (string) apply_filters( 'ace_nudge_manifest_url', '' ) : '';
 			if ( $manifest ) {
 				echo '<link rel="manifest" href="' . esc_url( $manifest ) . '">' . "\n";
 			}
@@ -21,7 +21,7 @@ class Ace_Nudge_Front {
 
 	/** The service worker has to come from the root to control the whole site. */
 	public static function routes() {
-		if ( isset( $_GET['ace_nudge_sw'] ) ) {
+		if ( isset( $_GET['ace_nudge_sw'] ) && Ace_Nudge_Settings::channel( 'push' ) ) {
 			header( 'Content-Type: text/javascript; charset=utf-8' );
 			header( 'Cache-Control: no-cache' );
 			readfile( ACE_NUDGE_DIR . '/assets/sw.js' );
@@ -51,6 +51,8 @@ class Ace_Nudge_Front {
 				$changed = (int) $wpdb->query( $wpdb->prepare( 'UPDATE ' . Ace_Nudge_Store::t( 'subscribers' ) . " SET status = 'active' WHERE id = %d AND status = 'pending'", $sub->id ) );
 				if ( $changed || ( 'active' === $sub->status && Ace_Nudge_Store::activate_newsletter( $sub ) ) ) {
 					Ace_Nudge_Store::log( $sub->endpoint_hash, 'email', 'granted', true );
+					/** An address confirmed the newsletter. */
+					do_action( 'ace_nudge_email_confirmed', (string) $sub->email, $sub );
 				}
 			} elseif ( $sub ) {
 				Ace_Nudge_Store::withdraw( $sub );
@@ -147,6 +149,10 @@ class Ace_Nudge_Front {
 	}
 
 	public static function assets() {
+		// Newsletter only: nothing is printed on pages. The confirm and unsubscribe links keep working.
+		if ( ! Ace_Nudge_Settings::channel( 'push' ) ) {
+			return;
+		}
 		$targets = self::targets();
 		$bell_selector = (string) apply_filters( 'ace_nudge_bell_selector', '' );
 		if ( '' !== $bell_selector ) {

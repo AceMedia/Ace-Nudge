@@ -16,6 +16,8 @@ class Ace_Nudge_Rest {
 
 	public static function routes() {
 		$open = '__return_true';
+		// Newsletter only: sign-up and withdrawal stay, every push route is left unregistered.
+		$push = Ace_Nudge_Settings::channel( 'push' ) ? array() : array( 'follow', 'unfollow', 'state', 'read', 'orders', 'slip', 'slip_done' );
 		foreach ( array(
 			'subscribe' => 'subscribe',
 			'follow'    => 'follow',
@@ -27,6 +29,9 @@ class Ace_Nudge_Rest {
 			'slip'      => 'slip',
 			'slip_done' => 'slip_done',
 		) as $route => $cb ) {
+			if ( in_array( $route, $push, true ) ) {
+				continue;
+			}
 			register_rest_route( 'ace-nudge/v1', '/' . $route, array( 'methods' => 'POST', 'callback' => array( __CLASS__, $cb ), 'permission_callback' => $open ) );
 		}
 	}
@@ -53,7 +58,11 @@ class Ace_Nudge_Rest {
 		if ( ! $age_ok || true !== $r->get_param( 'consent' ) || '' !== (string) $r->get_param( 'website' ) ) {
 			return new WP_Error( 'consent', 'Consent and age confirmation are required.', array( 'status' => 400 ) );
 		}
-		return 'email' === $r->get_param( 'channel' ) ? self::subscribe_email( $r ) : self::subscribe_push( $r );
+		$channel = 'email' === $r->get_param( 'channel' ) ? 'email' : 'push';
+		if ( ! Ace_Nudge_Settings::channel( $channel ) ) {
+			return new WP_Error( 'channel', 'That is not offered here.', array( 'status' => 403 ) );
+		}
+		return 'email' === $channel ? self::subscribe_email( $r ) : self::subscribe_push( $r );
 	}
 
 	private static function subscribe_push( WP_REST_Request $r ) {

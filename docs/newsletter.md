@@ -14,7 +14,7 @@ Requests that are not confirmed within 7 days are deleted. The route answers the
 
 ## What is sent
 
-The digest job runs daily, at 08:00 site time, each run booking the next. Daily subscribers get the last day's posts each run, weekly subscribers the last 7 days' posts on Mondays.
+The digest job runs daily, at 08:00 site time, each run booking the next. Daily subscribers get the last day's posts each run, weekly subscribers the last 7 days' posts on Mondays (another day with `ace_nudge_digest_weekday`).
 
 - Sections are the site's top categories: up to 8 top-level terms by post count, with same-named terms merged and "Uncategorised" left out. Change them with `ace_nudge_top_categories`.
 - A subscriber who chose categories gets only those sections.
@@ -43,3 +43,34 @@ Every newsletter carries an unsubscribe link, a `List-Unsubscribe` header and a 
 ## Delivery
 
 Mail goes through `wp_mail()`, one call per subscriber, inside the cron run. Use a proper mail transport and authenticate the sending domain with SPF, DKIM and DMARC. There is no send queue and no bounce or complaint handling yet: add hard bounces to the suppression list with `wp ace-nudge suppress`.
+
+## A site's own newsletter
+
+A site that already builds its own email can keep *NUDGE* for the parts that are easy to get wrong (sign-up, double opt-in, consent log, suppression, unsubscribe, erasure, expiry) and supply the content itself:
+
+```php
+// Newsletter only: no browser notification prompt, bell, follow bar or tour.
+add_filter( 'ace_nudge_channels', fn() => array( 'email' ) );
+// Weekly subscribers on Thursday.
+add_filter( 'ace_nudge_digest_weekday', fn() => 4 );
+// Leave out anyone who already gets the email another way.
+add_filter( 'ace_nudge_digest_recipient', fn( $send, $sub ) => $send && ! my_site_already_mails( $sub->email ), 10, 2 );
+// The site's own email, through its own queue.
+add_filter( 'ace_nudge_digest_email', function ( $email, $sub, $cats, $days, $unsub ) {
+	if ( 7 !== $days ) {
+		return null;
+	}
+	$html = my_site_build_weekly( $unsub );
+	if ( ! $html ) {
+		return null;
+	}
+	return array( 'subject' => 'This week', 'html' => $html, 'sent' => (bool) my_site_queue_mail( $sub->email, 'This week', $html, $unsub ) );
+}, 10, 5 );
+// Keep the site's own records in step.
+add_action( 'ace_nudge_email_confirmed', fn( $email ) => my_site_note_subscribed( $email ) );
+add_action( 'ace_nudge_email_withdrawn', fn( $email, $reason ) => my_site_note_unsubscribed( $email, $reason ), 10, 2 );
+```
+
+With `push` left out, the Newsletter Button block and the panel are not printed either, so the site provides its own form that posts to `ace-nudge/v1/subscribe` with `channel: 'email'`, `email`, `consent: true`, `frequency` and an empty `website` field (see [the REST API](rest-api.md)). The answer is `{ "pending": true }` whatever happens. Show the `email` wording from `ace_nudge_wording` beside the consent box, because that is what the consent log records.
+
+A site's email must carry the `$unsub` link and the `List-Unsubscribe` and `List-Unsubscribe-Post: List-Unsubscribe=One-Click` headers, as the default one does.

@@ -15,6 +15,15 @@ Anything site-specific comes through filters, so the plugin itself stays generic
 | `ace_nudge_email_footer` | `string $html`, `string $link_style` | HTML placed in the newsletter footer, above the unsubscribe line |
 | `ace_nudge_promo_pattern` | `string $regex` | A regular expression. Posts whose title matches are never notified, listed in the feed or put in the newsletter |
 
+### Newsletter
+
+| Filter | Arguments | Purpose |
+|---|---|---|
+| `ace_nudge_digest_email` | `array\|null $email`, `object $sub`, `array $cats`, `int $days`, `string $unsub` | One subscriber's digest: `subject`, `html`, `headers`, or `null` when there is nothing to send. Return an array to send that instead, add `'sent' => bool` when you sent or queued it yourself (then `wp_mail()` is not called), or return `null` to send nothing to this subscriber this time. `$unsub` is their one-click unsubscribe link; put it in your email and its `List-Unsubscribe` header |
+| `ace_nudge_digest_recipient` | `bool $send`, `object $sub` | Return `false` to leave a subscriber out of this run without withdrawing them |
+| `ace_nudge_digest_weekday` | `int $day` | ISO day of the week weekly subscribers get the digest, 1 (Monday, the default) to 7 (Sunday) |
+| `ace_nudge_channels` | `string[] $channels` | Channels offered, default `push` and `email`. Without `push` the newsletter runs on its own: nothing is printed on pages (no script, bell, follow bar, bubble, tour, manifest link or blocks), the push and feed routes are not registered and a push sign-up gets 403, while newsletter sign-up, confirmation and unsubscribe keep working. Without `email` email sign-ups are refused and no digest is sent |
+
 ### What can be followed
 
 | Filter | Arguments | Purpose |
@@ -62,9 +71,13 @@ A `slip` is a list of selections the visitor builds on the site (a saved list, b
 | `ace_nudge_onboarding` | `array $steps` | Steps in the first-visit tour, each `{ id, label, title, text, target, icon }` |
 | `ace_nudge_manifest_url` | `string $url` | Web app manifest, printed as `<link rel="manifest">`. Needed for notifications on iPhone and iPad |
 
-## Action
+## Actions
 
-`ace_nudge_updates_ready` fires hourly with the queue of updates about to be batched: `array $updated`, as `post_id => reason`, where reason is `updated`, `stock` or `price`.
+| Action | Arguments | When |
+|---|---|---|
+| `ace_nudge_updates_ready` | `array $updated` | Hourly, with the queue of updates about to be batched, as `post_id => reason`, where reason is `updated`, `stock` or `price` |
+| `ace_nudge_email_confirmed` | `string $email`, `object $sub` | An address confirmed the newsletter (once per confirmation) |
+| `ace_nudge_email_withdrawn` | `string $email`, `string $reason`, `object $sub` | An email subscriber was removed. `$reason` is the consent log action: `withdrawn` (unsubscribed by link, header or REST), `suppressed`, `erased`, or whatever a site passed to `Ace_Nudge_Store::withdraw()` |
 
 ## PHP functions and methods for other plugins
 
@@ -75,6 +88,9 @@ A `slip` is a list of selections the visitor builds on the site (a saved list, b
 | `Ace_Nudge_Dispatch::deliver( object $sub, array $message, string $urgency = 'normal' )` | Send one push, count it, and withdraw the subscriber if the push service says it has gone |
 | `Ace_Nudge_Dispatch::opened( string $url, int $post_id )` | Adds `ref=nudge-ID` so opening the push marks it read |
 | `Ace_Nudge_Store::is_suppressed( string $email )` | Whether an address is on the suppression list |
+| `Ace_Nudge_Store::email_hash( string $email )` | The hash that identifies an address in the subscriber table and consent log |
+| `Ace_Nudge_Store::withdraw( object $sub, string $action = 'withdrawn' )` | Remove a subscriber and their follows, log `$action`, and fire `ace_nudge_email_withdrawn` for an email subscriber |
+| `Ace_Nudge_Settings::channel( string $name )` | Whether `push` or `email` is offered (`ace_nudge_channels`) |
 | `Ace_Nudge_Settings::get( string $key )` | One setting |
 
 ## Constants

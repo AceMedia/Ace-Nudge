@@ -655,11 +655,21 @@ class Ace_Nudge_Dispatch {
 		wp_mail( $email, "Confirm your $name newsletter", "Please confirm you asked for the $name newsletter" . ( $age ? " and that you are $age or over" : '' ) . ":\n\n$url\n\nIf this wasn't you, ignore this email and you won't hear from us again." );
 	}
 
+	/** The weekly digest's day, ISO 1 (Monday) to 7 (Sunday), from ace_nudge_digest_weekday. Anything else means Monday. */
+	public static function weekday() {
+		$day = (int) apply_filters( 'ace_nudge_digest_weekday', 1 );
+		return $day >= 1 && $day <= 7 ? $day : 1;
+	}
+
 	public static function digest() {
+		if ( ! Ace_Nudge_Settings::channel( 'email' ) ) {
+			return;
+		}
 		global $wpdb;
 		$subs    = Ace_Nudge_Store::t( 'subscribers' );
 		$follows = Ace_Nudge_Store::t( 'follows' );
-		$weekly_day = '1' === wp_date( 'N' );
+		// ISO day of the week the weekly digest goes on: 1 (Monday, the default) to 7 (Sunday).
+		$weekly_day = (int) wp_date( 'N' ) === self::weekday();
 		// Unconfirmed requests are not kept.
 		$wpdb->query( $wpdb->prepare( "DELETE FROM $subs WHERE channel = 'email' AND status = 'pending' AND created_at < %s", gmdate( 'Y-m-d H:i:s', time() - 7 * DAY_IN_SECONDS ) ) );
 		// Newsletter requests from active customers that were never confirmed, and follows left without a subscriber.
@@ -680,6 +690,10 @@ class Ace_Nudge_Dispatch {
 			}
 			$weekly = (bool) $wpdb->get_var( $wpdb->prepare( "SELECT 1 FROM $follows WHERE subscriber_id = %d AND type = 'digest' AND object_id = 'weekly'", $sub->id ) );
 			if ( $weekly && ! $weekly_day ) {
+				continue;
+			}
+			// A site can leave someone out of this run (they get its email another way, say) without withdrawing them.
+			if ( ! apply_filters( 'ace_nudge_digest_recipient', true, $sub ) ) {
 				continue;
 			}
 			$cats = $wpdb->get_col( $wpdb->prepare( "SELECT object_id FROM $follows WHERE subscriber_id = %d AND type = 'category'", $sub->id ) );
@@ -756,18 +770,31 @@ class Ace_Nudge_Dispatch {
 			. '</td></tr></table></td></tr></table></body></html>';
 	}
 
+	/**
+	 * One subscriber's digest. A site can replace it through ace_nudge_digest_email: return an array with
+	 * subject, html and headers to send that instead, add 'sent' => bool when the site sent (or queued)
+	 * it itself, or return null to send nothing to this subscriber this time.
+	 */
 	public static function send_digest( $sub, array $cats, $days ) {
 		global $wpdb;
 		$sections = self::digest_sections( $cats, $days );
-		if ( ! $sections ) {
+		$unsub    = add_query_arg( 'ace_nudge_unsub', rawurlencode( Ace_Nudge_Store::token( $sub->id ) ), home_url( '/' ) );
+		$email    = $sections ? array(
+			'subject' => 'Your ' . Ace_Nudge_Settings::brand()['name'] . ' round-up',
+			'html'    => self::render_digest( $sections, $unsub ),
+			'headers' => array(
+				'Content-Type: text/html; charset=UTF-8',
+				'List-Unsubscribe: <' . esc_url_raw( $unsub ) . '>',
+				'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
+			),
+		) : null;
+		$email = apply_filters( 'ace_nudge_digest_email', $email, $sub, $cats, $days, $unsub );
+		if ( ! is_array( $email ) ) {
 			return false;
 		}
-		$unsub = add_query_arg( 'ace_nudge_unsub', rawurlencode( Ace_Nudge_Store::token( $sub->id ) ), home_url( '/' ) );
-		$ok    = wp_mail( $sub->email, 'Your ' . Ace_Nudge_Settings::brand()['name'] . ' round-up', self::render_digest( $sections, $unsub ), array(
-			'Content-Type: text/html; charset=UTF-8',
-			'List-Unsubscribe: <' . esc_url_raw( $unsub ) . '>',
-			'List-Unsubscribe-Post: List-Unsubscribe=One-Click',
-		) );
+		$ok = array_key_exists( 'sent', $email )
+			? (bool) $email['sent']
+			: wp_mail( $sub->email, (string) ( $email['subject'] ?? '' ), (string) ( $email['html'] ?? '' ), (array) ( $email['headers'] ?? array() ) );
 		if ( $ok ) {
 			self::count_sent( 'email' );
 			$wpdb->update( Ace_Nudge_Store::t( 'subscribers' ), array( 'last_sent_at' => current_time( 'mysql', true ) ), array( 'id' => $sub->id ) );

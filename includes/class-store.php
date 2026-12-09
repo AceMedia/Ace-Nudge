@@ -186,5 +186,9 @@ class Ace_Nudge_Store {
 		self::log( $sub->endpoint_hash, $sub->channel, $action );
 		$wpdb->delete( self::t( 'follows' ), array( 'subscriber_id' => $sub->id ) );
 		$wpdb->delete( self::t( 'subscribers' ), array( 'id' => $sub->id ) );
+		if ( 'email' === $sub->channel ) {
+			/** An email subscriber has gone: unsubscribed, suppressed, erased, or withdrawn by a site. */
+			do_action( 'ace_nudge_email_withdrawn', (string) $sub->email, $action, $sub );
+		}
 	}
 }

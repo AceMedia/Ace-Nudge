@@ -2,6 +2,20 @@
 
 All notable changes to Ace NUDGE. Each released version has its own section, headed with the bare version number, because the release workflow takes its notes from the section with that exact heading. Dates are the dates of the commits that set each version.
 
+## 0.8.0
+
+Released 2026-12-09.
+
+Extension points so a site can supply its own newsletter while *NUDGE* keeps the sign-up, double opt-in, consent log, suppression, unsubscribe and erasure. No database change. A site that adds none of the new filters behaves exactly as before.
+
+- Added: `ace_nudge_digest_email` filter. Receives the default email (`subject`, `html`, `headers`, or `null` when there is nothing to send) with the subscriber, their categories, the days covered and their unsubscribe link. Return an array to send that instead, include `'sent' => true|false` when the site sent or queued it itself, or return `null` to send nothing to that subscriber this time.
+- Added: `ace_nudge_digest_recipient` filter, to leave a subscriber out of one run without withdrawing them.
+- Added: `ace_nudge_digest_weekday` filter, the ISO day (1 Monday to 7 Sunday) weekly subscribers get the digest. Default Monday.
+- Added: `ace_nudge_email_confirmed` action (`$email`, `$sub`) when an address confirms the newsletter, and `ace_nudge_email_withdrawn` action (`$email`, `$reason`, `$sub`) whenever an email subscriber is removed: unsubscribed, suppressed, erased or withdrawn by a site.
+- Added: `ace_nudge_channels` filter, default `[ 'push', 'email' ]`. Leaving out `push` runs the newsletter on its own: no script, styles, bell, follow bar, bubble, tour, manifest link, blocks or feed are printed or registered, the push REST routes are not registered and a push sign-up is refused with 403, while the newsletter sign-up, confirmation and unsubscribe keep working. Leaving out `email` refuses email sign-ups and skips the digest.
+- Changed: `send_digest()` builds its unsubscribe link before the sections, so the filter can use it. The default subject, HTML, headers and `wp_mail()` call are unchanged.
+- Added: `tests/wp-hooks.php`, checks for the new hooks that run on a WordPress site with `wp eval-file`.
+
 ## 0.7.4
 
 Released 2026-11-25.

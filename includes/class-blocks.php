@@ -19,7 +19,8 @@ class Ace_Nudge_Blocks {
 	}
 
 	public static function render( $attributes, $content, $block ) {
-		if ( 'off' === ace_nudge_mode() ) {
+		// The blocks are wired up by the front-end script, which a newsletter-only site does not load.
+		if ( 'off' === ace_nudge_mode() || ! Ace_Nudge_Settings::channel( 'push' ) ) {
 			return '';
 		}
 		$kind    = substr( $block->name, strlen( 'ace-nudge/' ) );
